@@ -1,0 +1,34 @@
+# cert-manager : obtient et renouvelle automatiquement les certificats HTTPS (Let's Encrypt)
+# pour les Ingress qui portent l'annotation cert-manager.io/cluster-issuer.
+#
+# À appliquer UNE SEULE FOIS, et SEULEMENT s'il n'est pas déjà installé :
+#   kubectl get pods -n cert-manager          # rien ? alors :
+#   kubectl apply -f deploy/k8s/setup/cert-manager.yaml
+#
+# Puis le ClusterIssuer (cluster-issuer.yaml), une fois les pods cert-manager "Running".
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: cert-manager
+  namespace: kube-system
+spec:
+  repo: https://charts.jetstack.io
+  chart: cert-manager
+  version: "v1.21.3"
+  targetNamespace: cert-manager
+  createNamespace: true
+  valuesContent: |-
+    crds:
+      enabled: true # installe les types Certificate, ClusterIssuer...
+    # 3 petits pods ; limites serrées pour un VPS avec peu de mémoire
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 128Mi }
+    webhook:
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { memory: 64Mi }
+    cainjector:
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 128Mi }

@@ -1,0 +1,55 @@
+# Traefik : le contrôleur d'Ingress qui reçoit les visiteurs sur les ports 80/443 du VPS
+# et les envoie vers le bon service (ReadLog, tes autres sites...).
+#
+# À appliquer UNE SEULE FOIS sur le serveur (en admin) :
+#   kubectl apply -f deploy/k8s/setup/traefik.yaml
+#
+# "HelmChart" est une ressource propre à k3s : son contrôleur Helm intégré télécharge et
+# installe le chart officiel de Traefik. Pas besoin d'installer l'outil helm.
+# Pour modifier un réglage : édite valuesContent, puis réapplique ce fichier.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  repo: https://traefik.github.io/charts
+  chart: traefik
+  version: "42.4.3" # version figée : une mise à jour se fait volontairement, en changeant ce numéro
+  targetNamespace: traefik
+  createNamespace: true
+  valuesContent: |-
+    ingressClass:
+      enabled: true
+      name: traefik
+      # ⚠️ PAS classe par défaut : sinon tout Ingress existant sans classe (Tailscale...)
+      # pourrait être pris en charge par Traefik et exposé publiquement sur internet.
+      isDefaultClass: false
+
+    # Le pod écoute directement sur les ports 80 et 443 du VPS (hostPort).
+    # Ne dépend pas du LoadBalancer de k3s (servicelb), peut-être désactivé avec Traefik.
+    ports:
+      web:
+        hostPort: 80
+      websecure:
+        hostPort: 443
+    service:
+      spec:
+        type: ClusterIP
+
+    # Un seul serveur : deux pods ne peuvent pas occuper les ports 80/443 en même temps.
+    # Lors d'une mise à jour de Traefik, l'ancien pod s'arrête AVANT que le nouveau démarre
+    # (quelques secondes de coupure, uniquement quand tu changes la version).
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxSurge: 0
+        maxUnavailable: 1
+
+    # Petit VPS : ~40-60 Mo en pratique
+    resources:
+      requests:
+        cpu: 50m
+        memory: 48Mi
+      limits:
+        memory: 160Mi
