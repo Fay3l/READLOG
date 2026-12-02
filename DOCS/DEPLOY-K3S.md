@@ -102,19 +102,51 @@ sudo chown -R github-runner:github-runner /home/github-runner/.kube
 sudo chmod 700 /home/github-runner/.kube && sudo chmod 600 /home/github-runner/.kube/config
 ```
 
-Installation du runner : sur GitHub, **Settings → Actions → Runners → New self-hosted runner** (Linux, x64). Exécute les commandes affichées **en tant que `github-runner`** (`sudo -iu github-runner`). À l'étape `./config.sh`, ajoute l'étiquette utilisée par le workflow :
+Vérifie que le kubeconfig a bien été créé, et qu'il contient un jeton :
 
 ```bash
-./config.sh --url https://github.com/Fay3l/READLOG --token <jeton affiché par GitHub> --labels readlog-vps
+sudo ls -l /home/github-runner/.kube/config          # doit exister, droits -rw-------
+sudo grep -c 'token: ""' /home/github-runner/.kube/config   # doit afficher 0 (sinon le jeton est vide)
 ```
 
-Puis, de retour avec ton utilisateur admin, installe-le comme service (il redémarrera avec le VPS) :
+**Installer le runner.** Toutes les commandes suivantes se lancent **en tant que `github-runner`**, dans son dossier. On ne les lance pas avec `ubuntu`.
 
-```bash
-cd /home/github-runner/actions-runner
-sudo ./svc.sh install github-runner
-sudo ./svc.sh start
-```
+1. Sur GitHub : **Settings → Actions → Runners → New self-hosted runner**, choisis **Linux** et **x64**. La page affiche deux blocs de commandes, *Download* et *Configure*, avec un **jeton** valable 1 heure.
+2. Sur le VPS, passe sur l'utilisateur du runner :
+
+   ```bash
+   sudo -iu github-runner
+   ```
+
+3. Colle le bloc **Download** de la page GitHub. Il ressemble à ceci, mais prends le tien, avec la version et la somme de contrôle exactes :
+
+   ```bash
+   mkdir actions-runner && cd actions-runner
+   curl -o actions-runner-linux-x64-X.Y.Z.tar.gz -L https://github.com/actions/runner/releases/download/vX.Y.Z/actions-runner-linux-x64-X.Y.Z.tar.gz
+   echo "<somme affichée par GitHub>  actions-runner-linux-x64-X.Y.Z.tar.gz" | shasum -a 256 -c
+   tar xzf ./actions-runner-linux-x64-X.Y.Z.tar.gz
+   ```
+
+4. Configure-le. Copie le jeton affiché sur la page GitHub dans une variable, **entre guillemets** :
+
+   ```bash
+   RUNNER_TOKEN="colle-ici-le-jeton"
+   ./config.sh --url https://github.com/Fay3l/READLOG --token "$RUNNER_TOKEN" --labels readlog-vps --unattended
+   exit
+   ```
+
+   > Dans une commande shell, `<...>` n'est **jamais** à taper tel quel : `<` veut dire « lire depuis un fichier ». `--token <jeton affiché par GitHub>` donne donc l'erreur `jeton: No such file or directory`. Les guides utilisent `<...>` pour signaler un texte à remplacer.
+
+5. De retour avec ton utilisateur admin (`ubuntu`), installe-le comme service, pour qu'il redémarre avec le VPS :
+
+   ```bash
+   cd /home/github-runner/actions-runner
+   sudo ./svc.sh install github-runner
+   sudo ./svc.sh start
+   sudo ./svc.sh status        # doit afficher "active (running)"
+   ```
+
+   Sur GitHub, **Settings → Actions → Runners** affiche alors le runner `readlog-vps` en vert, **Idle**.
 
 Test : `sudo -u github-runner env KUBECONFIG=/home/github-runner/.kube/config kubectl get pods` doit répondre (liste vide), et `... kubectl delete ns readlog` doit être **refusé**.
 
