@@ -28,7 +28,7 @@ git push main ──► CI (tests, lint) ──► CD ─► build sur les runne
 | Fichier | Rôle |
 |---|---|
 | `backend/Dockerfile`, `mobile/Dockerfile` | images de l'API et du site |
-| `deploy/k8s/setup/` | ClusterIssuer Let's Encrypt, **partagé par tous les sites du cluster** (créé par le CD s'il manque) |
+| `deploy/k8s/setup/` | Traefik, cert-manager et ClusterIssuer : **partagés par tous les sites du cluster** (une fois par serveur ; le ClusterIssuer est créé par le CD s'il manque) |
 | `deploy/k8s/bootstrap/` | appliqué **une fois, par toi** (admin) : namespace et compte de déploiement de ReadLog |
 | `deploy/k8s/app/` | appliqué **par GitHub Actions** à chaque déploiement |
 | `.github/workflows/cd.yml` | build + déploiement automatique |
@@ -44,6 +44,7 @@ Mesuré avec les images réelles :
 | readlog-api | 96 Mi | 192 Mi | ~94 Mo après 3 connexions simultanées |
 | readlog-web | 16 Mi | 48 Mi | ~5 Mo |
 | sauvegarde (la nuit, quelques secondes) | 32 Mi | 96 Mi | |
+| Traefik (partagé avec tes autres sites) | 48 Mi | 160 Mi | ~40-60 Mo |
 | **Total permanent** | **~176 Mi** | | **~160 Mo** |
 | runner GitHub (pendant un déploiement) | | | ~100 Mo |
 
@@ -71,6 +72,31 @@ kubectl apply -f $BASE/deployer-rbac.yaml
 ```
 
 Le ClusterIssuer (`deploy/k8s/setup/`) n'est pas à appliquer à la main : le CD le crée s'il n'existe pas, et ne touche jamais à celui de tes autres sites.
+
+### Traefik et cert-manager (une fois par serveur)
+
+**Traefik** reçoit les visiteurs sur les ports 80/443 et les envoie vers le bon service. **cert-manager** obtient les certificats HTTPS. Vérifie d'abord ce qui est déjà installé :
+
+```bash
+kubectl get ingressclass               # une ligne "traefik" ? → Traefik est installé
+kubectl get pods -n cert-manager       # des pods "Running" ? → cert-manager est installé
+```
+
+S'il en manque un, installe-le. Le contrôleur Helm intégré à k3s télécharge le chart officiel, sans installer l'outil helm :
+
+```bash
+SETUP=https://raw.githubusercontent.com/Fay3l/READLOG/main/deploy/k8s/setup
+kubectl apply -f $SETUP/traefik.yaml          # si Traefik manque
+kubectl apply -f $SETUP/cert-manager.yaml     # si cert-manager manque
+# suivre l'installation (1 à 2 minutes) :
+kubectl get pods -n traefik -w                # Ctrl+C quand le pod est "Running"
+kubectl get pods -n cert-manager -w
+```
+
+Points à connaître :
+- Traefik écoute **directement sur les ports 80 et 443 du VPS**. Ils doivent être libres (`sudo ss -tlnp | grep -E ':80 |:443 '` ne doit rien afficher avant l'installation) et ouverts dans le pare-feu de ton hébergeur.
+- Traefik n'est **pas** la classe d'Ingress par défaut. Il ne gère que les Ingress qui le demandent (`ingressClassName: traefik`), et tes Ingress Tailscale ne changent pas.
+- Pour changer un réglage ou la version : modifie le fichier, puis refais `kubectl apply`.
 
 ## Étape 3 — Le runner GitHub sur le VPS (une fois)
 
@@ -252,6 +278,7 @@ kubectl -n readlog rollout restart deployment/readlog-api # redémarrer l'API
 
 | Symptôme | Cause probable |
 |---|---|
+| `no matches for kind "Middleware" in version "traefik.io/v1alpha1"` | Traefik n'est pas installé : étape 2, « Traefik et cert-manager » |
 | `ImagePullBackOff` | image GHCR privée → la rendre publique (étape 5) |
 | `CrashLoopBackOff` sur `migrate` | `DATABASE_URL` fausse, ou Postgres pas encore prêt (il redémarre tout seul) |
 | `OOMKilled` | mémoire insuffisante → `kubectl -n readlog top pods`, `free -m` sur le VPS |
