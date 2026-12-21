@@ -79,7 +79,7 @@ jobs:
   deploy:
     needs: build
     # Runner installé sur le VPS (étiquette ajoutée à son installation, voir le guide)
-    runs-on: [self-hosted, readlog-vps]
+    runs-on: self-hosted
     # Environnement GitHub "production" : limité à la branche main dans les réglages du dépôt
     environment: production
     env:

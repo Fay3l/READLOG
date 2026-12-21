@@ -25,6 +25,9 @@
       "package": "com.fay3l.readlog",
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
+      ],
+      "permissions": [
+        "android.permission.CAMERA"
       ]
     },
     "web": {
@@ -66,6 +69,17 @@
     "description": "Suis tes lectures, scanne tes livres et atteins ton objectif annuel.",
     "runtimeVersion": {
       "policy": "appVersion"
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "3133fc21-06e4-4313-9a1d-acfe76e53413"
+      }
+    },
+    "owner": "fay3l"
   }
 }
