@@ -1,15 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { Image, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useInstall } from "@/hooks/useInstall";
+import { SHOW_INSTALL_EVENT } from "@/lib/install";
 import { useTheme } from "@/constants/themecontext";
 import { AppTheme } from "@/constants/theme";
 
 // Lien vers l'APK Android (EAS Build ou fichier servi par le site), défini au build :
 // EXPO_PUBLIC_APK_URL=https://readlog.exemple.fr/readlog.apk
 const APK_URL = process.env.EXPO_PUBLIC_APK_URL
-const DISMISSED_KEY = "install-banner-dismissed"
+const DISMISSED_KEY = "install-banner-dismissed-at"
+// Fermé ("Plus tard", "J'ai compris") : le bandeau ne revient pas tout seul avant 7 jours.
+// Le bouton "Installer l'application" peut toujours le rouvrir.
+const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
 
-type Mode = "prompt" | "ios" | "android-apk" | "insecure" | null
+function recentlyDismissed(): boolean {
+    try {
+        const at = Number(localStorage.getItem(DISMISSED_KEY))
+        return Number.isFinite(at) && Date.now() - at < SNOOZE_MS
+    } catch {
+        return false // navigation privée : localStorage peut être indisponible
+    }
+}
+
+type Mode = "prompt" | "ios" | "android-apk" | "insecure" | "unsupported" | null
 
 // Bandeau "Installer ReadLog" en bas de l'écran (version web uniquement).
 // Traduction React de InstallBanner.vue :
@@ -18,17 +31,22 @@ export function InstallBanner() {
     const theme = useTheme()
     const styles = useStyles(theme)
     const { canPrompt, isIos, isAndroid, isInstalled, isSecure, install } = useInstall()
-    // ?install=1 force l'affichage (lien partagé "installer l'app"), comme dans ta version Vue
-    const [forced] = useState(() => new URLSearchParams(window.location.search).get("install") === "1")
-    const [closed, setClosed] = useState(() => {
-        try { return localStorage.getItem(DISMISSED_KEY) === "1" && !forced } catch { return false } // navigation privée
-    })
+    // "forced" = demandé explicitement : lien avec ?install=1 (sur n'importe quelle page,
+    // comme dans ta version Vue) ou bouton "Installer l'application"
+    const [forced, setForced] = useState(() => new URLSearchParams(window.location.search).get("install") === "1")
+    const [closed, setClosed] = useState(() => recentlyDismissed() && !forced)
     const [ready, setReady] = useState(false)
 
     useEffect(() => {
         // petit délai : on laisse l'utilisateur découvrir la page avant de lui proposer l'installation
         const timer = setTimeout(() => setReady(true), 2500)
-        return () => clearTimeout(timer)
+        // bouton "Installer l'application" (lib/install.ts) : ouverture immédiate
+        const onShow = () => { setForced(true); setClosed(false); setReady(true) }
+        window.addEventListener(SHOW_INSTALL_EVENT, onShow)
+        return () => {
+            clearTimeout(timer)
+            window.removeEventListener(SHOW_INSTALL_EVENT, onShow)
+        }
     }, [])
 
     const mode: Mode = (() => {
@@ -37,12 +55,15 @@ export function InstallBanner() {
         if (canPrompt) return "prompt"            // Chrome / Edge : vraie boîte d'installation
         if (isIos) return "ios"                  // Safari iOS : gestes à faire à la main
         if (isAndroid && APK_URL) return "android-apk"
-        return null
+        // navigateur sans installation possible (Firefox sur ordinateur...) : on n'explique
+        // que si l'utilisateur l'a demandé, sinon on ne le dérange pas
+        return forced ? "unsupported" : null
     })()
 
     const close = () => {
         setClosed(true)
-        try { localStorage.setItem(DISMISSED_KEY, "1") } catch { /* navigation privée */ }
+        setForced(false)
+        try { localStorage.setItem(DISMISSED_KEY, String(Date.now())) } catch { /* navigation privée */ }
     }
 
     const onInstall = async () => {
@@ -114,6 +135,17 @@ export function InstallBanner() {
                         </View>
                         <Pressable onPress={close} style={styles.primary} accessibilityRole="button">
                             <Text style={styles.primary_text}>J’ai compris</Text>
+                        </Pressable>
+                    </>
+                ) : mode === "unsupported" ? (
+                    <>
+                        <Text style={styles.insecure}>
+                            Ce navigateur ne permet pas d’installer d’application. Ouvre ce lien dans
+                            <Text style={styles.strong}> Chrome</Text>, <Text style={styles.strong}>Edge</Text> ou,
+                            sur iPhone, <Text style={styles.strong}>Safari</Text>.
+                        </Text>
+                        <Pressable onPress={close} style={styles.primary} accessibilityRole="button">
+                            <Text style={styles.primary_text}>OK</Text>
                         </Pressable>
                     </>
                 ) : (

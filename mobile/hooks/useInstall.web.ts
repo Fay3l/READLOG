@@ -12,6 +12,10 @@ interface BeforeInstallPromptEvent extends Event {
     userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
+// Événement capté par le petit script de public/index.html, dès le chargement de la page
+type InstallWindow = Window & { __readlogInstallPrompt?: BeforeInstallPromptEvent | null }
+const savedPrompt = () => (window as InstallWindow).__readlogInstallPrompt ?? null
+
 // Lu une seule fois au démarrage (l'app web n'est pas rendue côté serveur : window existe déjà)
 function detectEnvironment() {
     const ua = navigator.userAgent
@@ -26,23 +30,23 @@ function detectEnvironment() {
 }
 
 export function useInstall() {
-    const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null)
+    // Si Chrome a déjà proposé l'installation avant le démarrage de React, on la récupère
+    const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(savedPrompt)
     // Fonction passée à useState : exécutée au premier rendu seulement (pas besoin d'un useEffect)
     const [env, setEnv] = useState(detectEnvironment)
 
     useEffect(() => {
-        const onBeforeInstall = (e: Event) => {
-            e.preventDefault() // on garde l'invite pour notre propre bouton
-            setDeferred(e as BeforeInstallPromptEvent)
-        }
+        // l'événement est intercepté par public/index.html, qui nous prévient ensuite
+        const onInstallable = () => setDeferred(savedPrompt())
         const onInstalled = () => {
             setEnv(prev => ({ ...prev, isInstalled: true }))
+            ;(window as InstallWindow).__readlogInstallPrompt = null
             setDeferred(null)
         }
-        window.addEventListener('beforeinstallprompt', onBeforeInstall)
+        window.addEventListener('readlog:installable', onInstallable)
         window.addEventListener('appinstalled', onInstalled)
         return () => {
-            window.removeEventListener('beforeinstallprompt', onBeforeInstall)
+            window.removeEventListener('readlog:installable', onInstallable)
             window.removeEventListener('appinstalled', onInstalled)
         }
     }, [])
@@ -51,6 +55,7 @@ export function useInstall() {
         if (!deferred) return false
         await deferred.prompt()
         const { outcome } = await deferred.userChoice
+        ;(window as InstallWindow).__readlogInstallPrompt = null
         setDeferred(null) // l'événement ne peut servir qu'une fois
         return outcome === 'accepted'
     }, [deferred])

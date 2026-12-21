@@ -279,6 +279,8 @@ kubectl -n readlog rollout restart deployment/readlog-api # redémarrer l'API
 | Symptôme | Cause probable |
 |---|---|
 | `no matches for kind "Middleware" in version "traefik.io/v1alpha1"` | Traefik n'est pas installé : étape 2, « Traefik et cert-manager » |
+| Le code de vérification n'arrive pas | `kubectl -n readlog logs deploy/readlog-api -c api \| grep -iE "mail\|smtp"` : `[DEV] SMTP non configuré` = secrets `MAIL_*` vides ; `525 Unauthorized IP address` = ajouter l'IP du VPS dans Brevo (Paramètres → Sécurité → IP autorisées) ; `535` = identifiant ou clé SMTP (`xsmtpsib-…`) incorrects |
+| Les e-mails arrivent en spam | `MAIL_FROM` en Gmail/Yahoo : authentifier ton domaine dans Brevo (SPF, DKIM, DMARC) et utiliser une adresse `@ton-domaine` |
 | `ImagePullBackOff` | image GHCR privée → la rendre publique (étape 5) |
 | `CrashLoopBackOff` sur `migrate` | `DATABASE_URL` fausse, ou Postgres pas encore prêt (il redémarre tout seul) |
 | `OOMKilled` | mémoire insuffisante → `kubectl -n readlog top pods`, `free -m` sur le VPS |
