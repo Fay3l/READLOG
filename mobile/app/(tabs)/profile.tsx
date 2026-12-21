@@ -11,6 +11,7 @@ import OpenBook from "@/assets/icon/open-book.svg"
 import Books from "@/assets/icon/books.svg"
 import FileText from "@/assets/icon/file-text.svg"
 import { Screen } from "@/components/screen";
+import { InstallButton } from "@/components/installbutton";
 import { TitlePage } from "@/components/titlepage";
 import { AnimateBook } from "@/components/animatebook";
 import { useUserStore } from "@/types/users";
@@ -115,6 +116,9 @@ export default function Profile() {
                             </View>
                         </View>
                     </View>
+
+                    {/* version web uniquement : rouvre le bandeau d'installation */}
+                    <InstallButton />
 
                     <Pressable
                         onPress={signOut}

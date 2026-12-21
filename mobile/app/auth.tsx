@@ -3,6 +3,7 @@ import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Screen } from "@/components/screen";
+import { InstallButton } from "@/components/installbutton";
 import { useTheme } from "@/constants/themecontext";
 import { AppTheme } from "@/constants/theme";
 import Camera from "@/assets/icon/camera.svg"
@@ -68,6 +69,8 @@ export default function Auth() {
                     >
                         <Text style={styles.button_secondary_text}>J’ai déjà un compte</Text>
                     </Pressable>
+                    {/* version web uniquement : rouvre le bandeau d'installation */}
+                    <InstallButton />
                 </Animated.View>
             </SafeAreaView>
         </Screen>
